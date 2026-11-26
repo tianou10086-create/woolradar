@@ -1,0 +1,50 @@
+name: Cloud Radar Cron (Template)
+
+on:
+  workflow_dispatch:
+  # Fork 到你自己的【私有仓库】后，取消下面两行注释即可开启 24/7 每 30 分钟自动巡检推送：
+  # schedule:
+  #   - cron: '7,37 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: woolradar-cloud-scan
+  cancel-in-progress: false
+
+jobs:
+  radar-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run scan and push alerts
+        env:
+          WOOLRADAR_DB_PATH: data/cloud_radar.db
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WOOLRADAR_GITHUB_TOKEN: ${{ secrets.WOOLRADAR_GITHUB_TOKEN }}
+          WOOLRADAR_WECOM_BOT_ID: ${{ secrets.WOOLRADAR_WECOM_BOT_ID }}
+          WOOLRADAR_WECOM_BOT_SECRET: ${{ secrets.WOOLRADAR_WECOM_BOT_SECRET }}
+          WOOLRADAR_WECOM_GROUP_CHATID: ${{ secrets.WOOLRADAR_WECOM_GROUP_CHATID }}
+          WOOLRADAR_PUSHPLUS_TOKEN: ${{ secrets.WOOLRADAR_PUSHPLUS_TOKEN }}
+          WOOLRADAR_BARK_URL: ${{ secrets.WOOLRADAR_BARK_URL }}
+          WOOLRADAR_TG_TOKEN: ${{ secrets.WOOLRADAR_TG_TOKEN }}
+          WOOLRADAR_TG_CHAT_ID: ${{ secrets.WOOLRADAR_TG_CHAT_ID }}
+          WOOLRADAR_MIN_SCORE: '75'
+        run: python main.py --scan-once
+      - name: Persist deduplicated SQLite snapshot
+        run: |
+          git config user.name "woolradar-bot"
+          git config user.email "woolradar-bot@users.noreply.github.com"
+          if [ -f data/cloud_radar.db ]; then
+            git add data/cloud_radar.db
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: update radar state [skip ci]"
+              git pull --rebase origin main || true
+              git push origin HEAD:main
+            fi
+          fi

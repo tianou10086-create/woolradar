@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 大羊毛情报雷达 · WoolRadar</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --bg-card: rgba(17, 24, 39, 0.78);
+      --bg-card-hover: rgba(24, 34, 56, 0.92);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-glow: rgba(56, 189, 248, 0.35);
+      --text: #f1f5f9;
+      --text-dim: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --gemini: #38bdf8;
+      --gpt: #10b981;
+      --claude: #f59e0b;
+      --multi: #a855f7;
+      --s-tier: linear-gradient(135deg, #f59e0b, #ef4444);
+      --a-tier: linear-gradient(135deg, #06b6d4, #3b82f6);
+      --b-tier: linear-gradient(135deg, #475569, #64748b);
+      --ok: #22c55e;
+      --warn: #eab308;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.12), transparent 36%),
+        radial-gradient(circle at 88% 15%, rgba(168, 85, 247, 0.11), transparent 38%),
+        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.08), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+
+    .container { max-width: 1320px; margin: 0 auto; padding: 20px 24px 60px; }
+
+    /* Topbar */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 16px 22px; margin-bottom: 22px;
+      background: var(--bg-card); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .radar-icon {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      display: grid; place-items: center; font-size: 20px;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+      position: relative;
+    }
+    .brand h1 { font-size: 1.22rem; font-weight: 700; letter-spacing: 0.3px; }
+    .brand-sub { font-size: 0.8rem; color: var(--text-dim); display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+    .pulse-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--ok); box-shadow: 0 0 8px var(--ok);
+      animation: pulse 2s infinite;
+    }
+    .pulse-dot.scanning { background: var(--accent); box-shadow: 0 0 10px var(--accent); animation: pulse 0.7s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .pill-stat {
+      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; color: var(--text-dim);
+      background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border);
+    }
+    .btn {
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.85); color: var(--text);
+      padding: 8px 15px; border-radius: 10px; cursor: pointer; font-size: 0.86rem; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 7px; transition: all 0.18s ease;
+    }
+    .btn:hover { border-color: var(--border-glow); background: rgba(51, 65, 85, 0.9); transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5); border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.3);
+    }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; border-radius: 8px; }
+    .btn-danger { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.16); }
+
+    /* Stats Grid */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+    @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px) { .stats-grid { grid-template-columns: 1fr; } }
+    .stat-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px; position: relative; overflow: hidden;
+    }
+    .stat-card .label { font-size: 0.8rem; color: var(--text-dim); }
+    .stat-card .value { font-size: 1.85rem; font-weight: 800; margin-top: 4px; letter-spacing: -0.5px; }
+    .stat-card .hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 3px; }
+
+    /* Filters Bar */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 18px;
+    }
+    .tabs, .vendor-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab, .vpill {
+      padding: 7px 14px; border-radius: 999px; font-size: 0.84rem; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); background: rgba(15, 23, 42, 0.65);
+      color: var(--text-dim); transition: all 0.15s;
+    }
+    .tab.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: #fff; }
+    .vpill.active[data-vendor="ALL"] { background: rgba(148, 163, 184, 0.2); border-color: #cbd5e1; color: #fff; }
+    .vpill.active[data-vendor="Gemini"] { background: rgba(56, 189, 248, 0.2); border-color: var(--gemini); color: #bae6fd; }
+    .vpill.active[data-vendor="GPT"] { background: rgba(16, 185, 129, 0.2); border-color: var(--gpt); color: #a7f3d0; }
+    .vpill.active[data-vendor="Claude"] { background: rgba(245, 158, 11, 0.2); border-color: var(--claude); color: #fde68a; }
+    .badge-count {
+      display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
+      font-size: 0.72rem; background: rgba(239, 68, 68, 0.85); color: #fff;
+    }
+
+    .search-box {
+      padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85); color: var(--text); min-width: 240px; font-size: 0.85rem;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+
+    /* Cards Grid */
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(410px, 1fr)); gap: 16px; }
+    @media (max-width: 520px) { .cards-grid { grid-template-columns: 1fr; } }
+
+    .repo-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; display: flex; flex-direction: column; gap: 12px;
+      transition: transform 0.16s, border-color 0.16s, background 0.16s;
+    }
+    .repo-card:hover { transform: translateY(-2px); border-color: var(--border-glow); background: var(--bg-card-hover); }
+    .repo-card.warn-border { border-color: rgba(234, 179, 8, 0.45); }
+    .repo-card.expired-border { border-color: rgba(239, 68, 68, 0.5); }
+
+    .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .tier-badge {
+      padding: 3px 9px; border-radius: 7px; font-size: 0.75rem; font-weight: 800; color: #fff;
+    }
+    .tier-S { background: var(--s-tier); box-shadow: 0 2px 10px rgba(245, 158, 11, 0.35); }
+    .tier-A { background: var(--a-tier); }
+    .tier-B { background: var(--b-tier); }
+    .tier-FILTERED { background: #334155; color: #cbd5e1; }
+
+    .vendor-tag {
+      padding: 3px 9px; border-radius: 7px; font-size: 0.74rem; font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .v-Gemini { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    .v-GPT { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
+    .v-Claude { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+    .v-Multi { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.38); }
+
+    .health-tag { padding: 3px 8px; border-radius: 7px; font-size: 0.73rem; font-weight: 600; }
+    .h-active { background: rgba(34, 197, 94, 0.15); color: #86efac; }
+    .h-warning { background: rgba(234, 179, 8, 0.18); color: #fde047; }
+    .h-expired { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+
+    .star-box {
+      font-size: 0.82rem; font-weight: 700; color: #fbbf24; white-space: nowrap;
+      background: rgba(251, 191, 36, 0.1); padding: 4px 9px; border-radius: 8px;
+    }
+    .delta { color: #4ade80; font-size: 0.75rem; margin-left: 4px; }
+
+    .repo-title {
+      font-size: 1.05rem; font-weight: 700; color: #f8fafc; text-decoration: none;
+      word-break: break-word;
+    }
+    .repo-title:hover { color: var(--accent); text-decoration: underline; }
+    .repo-desc { font-size: 0.85rem; color: var(--text-dim); }
+
+    .meta-row {
+      display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.77rem; color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.55); padding: 8px 11px; border-radius: 9px;
+    }
+    .meta-row b { color: var(--text-dim); }
+
+    .reason-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .reason-chip {
+      font-size: 0.73rem; padding: 2px 8px; border-radius: 6px;
+      background: rgba(51, 65, 85, 0.5); color: #cbd5e1;
+    }
+    .reason-chip.neg { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+
+    .health-alert-box {
+      font-size: 0.78rem; padding: 8px 11px; border-radius: 9px;
+      background: rgba(234, 179, 8, 0.11); border: 1px solid rgba(234, 179, 8, 0.35); color: #fef08a;
+    }
+    .health-alert-box.expired {
+      background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.4); color: #fecaca;
+    }
+
+    .card-actions {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .card-links { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    /* Alerts Feed */
+    .alerts-list { display: flex; flex-direction: column; gap: 10px; }
+    .alert-item {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; gap: 14px;
+    }
+    .alert-item.unread { border-left: 4px solid var(--accent); background: rgba(30, 41, 59, 0.85); }
+    .alert-title { font-weight: 700; font-size: 0.96rem; margin-bottom: 4px; }
+    .alert-summary { font-size: 0.83rem; color: var(--text-dim); }
+    .alert-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 5px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; z-index: 99; padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: min(880px, 100%); max-height: 88vh; overflow-y: auto;
+      background: #0f172a; border: 1px solid var(--border-glow); border-radius: 16px;
+      padding: 22px 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .modal-tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    @media (max-width: 680px) { .form-grid { grid-template-columns: 1fr; } }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 0.8rem; font-weight: 600; color: var(--text-dim); }
+    .field input, .field select, .field textarea {
+      padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border);
+      background: #1e293b; color: var(--text); font-size: 0.86rem; outline: none;
+    }
+    .field input:focus { border-color: var(--accent); }
+    .check-row { display: flex; align-items: center; gap: 9px; font-size: 0.86rem; cursor: pointer; }
+    .watch-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .watch-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: #1e293b; padding: 10px 14px; border-radius: 10px; font-size: 0.84rem;
+    }
+    .empty-state {
+      text-align: center; padding: 56px 20px; color: var(--text-muted);
+      background: var(--bg-card); border: 1px dashed var(--border); border-radius: var(--radius);
+    }
+    .toast-banner {
+      position: fixed; right: 20px; bottom: 20px; z-index: 200;
+      background: #1e293b; border: 1px solid var(--accent); color: #fff;
+      padding: 12px 18px; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+      display: none; max-width: 380px; font-size: 0.86rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 顶部雷达控制栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="radar-icon">📡</div>
+        <div>
+          <h1>AI 大羊毛情报雷达 <span style="font-size:0.75rem;color:var(--accent);font-weight:500;">WoolRadar</span></h1>
+          <div class="brand-sub">
+            <span class="pulse-dot" id="statusDot"></span>
+            <span id="scanStatusText">监测守护中</span>
+            <span>·</span>
+            <span id="nextScanText">倒计时计算中...</span>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="pill-stat" id="wechatPill" style="cursor:pointer;" onclick="openSettingsModal()">📱 微信直推: 未绑定</span>
+        <span class="pill-stat" id="ratePill">GitHub 配额: --</span>
+        <span class="pill-stat" id="tokenPill">Token: 未配置</span>
+        <button class="btn btn-primary" id="scanBtn" onclick="triggerScan()">🔍 立即全网扫描</button>
+        <button class="btn" onclick="openSettingsModal()">⚙️ 微信推送与盯盘配置</button>
+      </div>
+    </header>
+
+    <!-- 统计卡片 -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="label">🔥 硬核大羊毛 (≥<span id="thresholdLabel">75</span>分)</div>
+        <div class="value" id="statBigWool" style="color:var(--accent);">0</div>
+        <div class="hint">仅白嫖 / 1折 / 爆火大焚决（拒收七五折）</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">💎 S级 · 神级焚决</div>
+        <div class="value" id="statSTier" style="color:#fbbf24;">0</div>
+        <div class="hint">评分 ≥ 80 · 超长试用 / 1折 / 爆款新仓</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">🚨 失效 / 拉闸预警</div>
+        <div class="value" id="statWarnings" style="color:#f87171;">0</div>
+        <div class="hint">Issue 或 Release 已出现风控/报错反馈</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">🗑️ 已屏蔽三瓜两枣</div>
+        <div class="value" id="statFiltered" style="color:#94a3b8;">0</div>
+        <div class="hint">低价值/小折扣/水库自动折叠不弹窗</div>
+      </div>
+    </section>
+
+    <!-- 过滤工具栏 -->
+    <section class="toolbar">
+      <div class="tabs">
+        <div class="tab active" data-view="big_wool" onclick="switchView('big_wool')">🔥 大羊毛精选</div>
+        <div class="tab" data-view="warnings" onclick="switchView('warnings')">🚨 拉闸预警</div>
+        <div class="tab" data-view="watched" onclick="switchView('watched')">👀 盯盘监控</div>
+        <div class="tab" data-view="alerts" onclick="switchView('alerts')">🔔 提醒历史 <span class="badge-count" id="unreadBadge" style="display:none;">0</span></div>
+        <div class="tab" data-view="filtered" onclick="switchView('filtered')">🗑️ 三瓜两枣区</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div class="vendor-pills">
+          <div class="vpill active" data-vendor="ALL" onclick="switchVendor('ALL')">全部</div>
+          <div class="vpill" data-vendor="Gemini" onclick="switchVendor('Gemini')">Gemini / Google</div>
+          <div class="vpill" data-vendor="GPT" onclick="switchVendor('GPT')">GPT / OpenAI</div>
+          <div class="vpill" data-vendor="Claude" onclick="switchVendor('Claude')">Claude</div>
+        </div>
+        <input type="text" class="search-box" id="searchInput" placeholder="搜索仓库名、SKU、关键词..." oninput="debouncedLoad()" />
+      </div>
+    </section>
+
+    <!-- 内容主区 -->
+    <main id="mainContent"></main>
+  </div>
+
+  <!-- 设置与盯盘管理弹窗 -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>⚙️ 盯盘源、大羊毛门槛与提醒配置</h2>
+        <button class="btn btn-sm" onclick="closeSettingsModal()">关闭 ✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="btn btn-sm btn-primary" id="mTabNotify" onclick="switchModalTab('notify')">🔔 提醒与门槛设置</button>
+        <button class="btn btn-sm" id="mTabWatch" onclick="switchModalTab('watch')">👀 盯盘仓库与作者</button>
+        <button class="btn btn-sm" id="mTabToken" onclick="switchModalTab('token')">🔑 GitHub Token 与雷达词</button>
+      </div>
+
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast-banner" id="toastBanner"></div>
+
+  <script>
+    let currentView = 'big_wool';
+    let currentVendor = 'ALL';
+    let currentModalTab = 'notify';
+    let searchTimer = null;
+    let cachedSettings = {};
+    let cachedWatch = { repos: [], authors: [], queries: [] };
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(url) {
+      const s = String(url || '').trim();
+      return (s.startsWith('https://') || s.startsWith('http://')) ? s : '#';
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '未知';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+      if (diffMin < 1) return '刚刚';
+      if (diffMin < 60) return `${diffMin}分钟前`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `${diffHr}小时前`;
+      const diffDay = Math.floor(diffHr / 24);
+      if (diffDay < 30) return `${diffDay}天前`;
+      return d.toISOString().slice(0, 10);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3800);
+    }
+
+    async function api(url, method = 'GET', body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, opts);
+      return await res.json();
+    }
+
+    async function loadDashboard() {
+      try {
+        const d = await api('/api/dashboard');
+        const dot = document.getElementById('statusDot');
+        const stText = document.getElementById('scanStatusText');
+        const nextText = document.getElementById('nextScanText');
+        const scanBtn = document.getElementById('scanBtn');
+
+        if (d.is_scanning) {
+          dot.classList.add('scanning');
+          stText.textContent = '正在扫描 GitHub 情报...';
+          scanBtn.disabled = true;
+          scanBtn.textContent = '⏳ 扫描中...';
+        } else {
+          dot.classList.remove('scanning');
+          stText.textContent = '雷达自动守护中';
+          scanBtn.disabled = false;
+          scanBtn.textContent = '🔍 立即全网扫描';
+        }
+
+        const m = Math.floor((d.next_scan_seconds || 0) / 60);
+        const s = (d.next_scan_seconds || 0) % 60;
+        nextText.textContent = d.next_scan_seconds > 0 ? `下次自动扫描: ${m}分${s}秒` : '准备自动扫描';
+
+        const stats = d.stats || {};
+        document.getElementById('thresholdLabel').textContent = stats.threshold || 75;
+        document.getElementById('statBigWool').textContent = stats.big_wool_count || 0;
+        document.getElementById('statSTier').textContent = stats.s_tier_count || 0;
+        document.getElementById('statWarnings').textContent = stats.warning_count || 0;
+        document.getElementById('statFiltered').textContent = stats.filtered_small_count || 0;
+
+        const wp = document.getElementById('wechatPill');
+        if (d.has_wechat) {
+          wp.textContent = '📱 微信直推: 已绑定';
+          wp.style.borderColor = 'rgba(34,197,94,0.45)';
+          wp.style.color = '#86efac';
+        } else {
+          wp.textContent = '📱 微信直推: 未绑定(点此设置)';
+          wp.style.borderColor = 'rgba(234,179,8,0.45)';
+          wp.style.color = '#fde047';
+        }
+
+        const badge = document.getElementById('unreadBadge');
+        if ((stats.unread_alerts || 0) > 0) {
+          badge.style.display = 'inline-block';
+          badge.textContent = stats.unread_alerts;
+        } else {
+          badge.style.display = 'none';
+        }
+
+        const last = stats.last_scan;
+        if (last && last.rate_limit > 0) {
+          document.getElementById('ratePill').textContent = `GitHub 配额: ${last.rate_remaining}/${last.rate_limit}`;
+        }
+        document.getElementById('tokenPill').textContent = d.has_token ? 'Token: 已认证 (5000次/时)' : 'Token: 匿名 (60次/时)';
+      } catch (e) {}
+    }
+
+    function switchView(v) {
+      currentView = v;
+      document.querySelectorAll('.tab').forEach(el => {
+        el.classList.toggle('active', el.dataset.view === v);
+      });
+      loadMainContent();
+    }
+
+    function switchVendor(v) {
+      currentVendor = v;
+      document.querySelectorAll('.vpill').forEach(el => {
+        el.classList.toggle('active', el.dataset.vendor === v);
+      });
+      loadMainContent();
+    }
+
+    function debouncedLoad() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadMainContent, 250);
+    }
+
+    async function loadMainContent() {
+      const box = document.getElementById('mainContent');
+      if (currentView === 'alerts') {
+        const data = await api('/api/alerts');
+        const items = data.items || [];
+        if (!items.length) {
+          box.innerHTML = '<div class="empty-state">暂无推送通知记录，点击右上角「立即全网扫描」开始第一次探测。</div>';
+          return;
+        }
+        box.innerHTML = `
+          <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+            <button class="btn btn-sm" onclick="markAllRead()">✓ 全部标为已读</button>
+          </div>
+          <div class="alerts-list">
+            ${items.map(a => `
+              <div class="alert-item ${a.is_read ? '' : 'unread'}">
+                <div>
+                  <div class="alert-title">${esc(a.title)}</div>
+                  <div class="alert-summary">${esc(a.summary)}</div>
+                  <div class="alert-meta">
+                    阵营: ${esc(a.vendor)} · 评分: ${a.score} · 时间: ${fmtTime(a.created_at)}
+                    ${a.notified_channels && a.notified_channels.length ? ' · 已推送: ' + esc(a.notified_channels.join(', ')) : ''}
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-shrink:0;">
+                  <a class="btn btn-sm btn-primary" href="${safeUrl(a.html_url)}" target="_blank" rel="noopener">直达查看 ↗</a>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        return;
+      }
+
+      const q = encodeURIComponent(document.getElementById('searchInput').value || '');
+      const data = await api(`/api/repos?vendor=${encodeURIComponent(currentVendor)}&view=${encodeURIComponent(currentView)}&search=${q}`);
+      const items = data.items || [];
+      if (!items.length) {
+        box.innerHTML = `
+          <div class="empty-state">
+            <div style="font-size:1.8rem;margin-bottom:8px;">🛸</div>
+            <div>当前筛选视图下暂无项目。点击右上角 <b>「立即全网扫描」</b> 获取最新 GitHub 情报！</div>
+          </div>`;
+        return;
+      }
+
+      box.innerHTML = `<div class="cards-grid">${items.map(renderRepoCard).join('')}</div>`;
+    }
+
+    function renderRepoCard(r) {
+      const hClass = r.health_status === 'expired' ? 'expired-border' : (r.health_status === 'warning' ? 'warn-border' : '');
+      const hBadge = r.health_status === 'expired'
+        ? '<span class="health-tag h-expired">🔴 已失效/归档</span>'
+        : (r.health_status === 'warning'
+          ? '<span class="health-tag h-warning">🟡 疑似风控预警</span>'
+          : '<span class="health-tag h-active">🟢 活跃可用</span>');
+
+      const tierLabel = r.tier === 'S' ? 'S级焚决' : (r.tier === 'A' ? 'A级大羊毛' : (r.tier === 'B' ? 'B级观察' : '已过滤'));
+      const reasons = (r.score_reasons || []).slice(0, 5).map(rs => {
+        const isNeg = rs.startsWith('-');
+        return `<span class="reason-chip ${isNeg ? 'neg' : ''}">${esc(rs)}</span>`;
+      }).join('');
+
+      const deltaHtml = r.star_delta > 0 ? `<span class="delta">+${r.star_delta}</span>` : '';
+      const relInfo = r.latest_release_tag ? `<b>最新版本:</b> ${esc(r.latest_release_tag)} (${fmtTime(r.latest_release_at)})` : '<b>最新推送:</b> ' + fmtTime(r.pushed_at);
+
+      return `
+        <article class="repo-card ${hClass}">
+          <div class="card-top">
+            <div class="badges">
+              <span class="tier-badge tier-${esc(r.tier)}">${tierLabel} · ${r.score}分</span>
+              <span class="vendor-tag v-${esc(r.vendor)}">${esc(r.vendor)}</span>
+              ${hBadge}
+              ${r.is_watched ? '<span class="health-tag" style="background:rgba(99,102,241,0.2);color:#c7d2fe;">👀 盯盘中</span>' : ''}
+            </div>
+            <div class="star-box">★ ${r.stars}${deltaHtml}</div>
+          </div>
+
+          <div>
+            <a class="repo-title" href="${safeUrl(r.html_url)}" target="_blank" rel="noopener">${esc(r.full_name)}</a>
+            <div class="repo-desc">${esc(r.description || r.readme_excerpt || '作者未填写简介')}</div>
+          </div>
+
+          <div class="meta-row">
+            <span>${relInfo}</span>
+            <span><b>建仓:</b> ${fmtTime(r.created_at)}</span>
+            ${r.latest_commit_sha ? `<span><b>Commit:</b> ${esc(r.latest_commit_sha)}</span>` : ''}
+          </div>
+
+          ${r.health_status !== 'active' && r.health_reason ? `
+            <div class="health-alert-box ${r.health_status === 'expired' ? 'expired' : ''}">
+              ⚠️ ${esc(r.health_reason)}
+            </div>` : ''}
+
+          <div class="reason-chips">${reasons}</div>
+
+          <div class="card-actions">
+            <div class="card-links">
+              <a class="btn btn-sm" href="${safeUrl(r.html_url)}" target="_blank" rel="noopener">仓库主页</a>
+              ${r.latest_release_url ? `<a class="btn btn-sm" href="${safeUrl(r.latest_release_url)}" target="_blank" rel="noopener">Release</a>` : ''}
+              <a class="btn btn-sm" href="${safeUrl(r.html_url)}/issues" target="_blank" rel="noopener">Issues (${(r.issues_summary || []).length})</a>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" onclick="toggleStar('${esc(r.full_name)}', ${r.is_starred ? 'false' : 'true'})">
+                ${r.is_starred ? '★ 已置顶' : '☆ 置顶'}
+              </button>
+              ${!r.is_watched
+                ? `<button class="btn btn-sm" onclick="quickWatch('${esc(r.full_name)}', '${esc(r.vendor)}')">+ 盯盘</button>`
+                : ''}
+              <button class="btn btn-sm btn-danger" onclick="toggleIgnore('${esc(r.full_name)}', ${r.is_ignored ? 'false' : 'true'})">
+                ${r.is_ignored ? '恢复' : '屏蔽'}
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    async function triggerScan() {
+      const btn = document.getElementById('scanBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ 扫描启动中...';
+      await api('/api/scan', 'POST', {});
+      showToast('已触发全网与盯盘扫描，稍等几秒自动刷新...');
+      setTimeout(() => { loadDashboard(); loadMainContent(); }, 2500);
+    }
+
+    async function markAllRead() {
+      await api('/api/alerts/read', 'POST', {});
+      loadDashboard();
+      loadMainContent();
+    }
+
+    async function toggleStar(fullName, val) {
+      await api('/api/repos/flag', 'POST', { full_name: fullName, field: 'is_starred', value: val });
+      loadMainContent();
+    }
+
+    async function toggleIgnore(fullName, val) {
+      await api('/api/repos/flag', 'POST', { full_name: fullName, field: 'is_ignored', value: val });
+      loadDashboard();
+      loadMainContent();
+    }
+
+    async function quickWatch(fullName, vendor) {
+      await api('/api/watch/repo', 'POST', { action: 'add', full_name: fullName, vendor, note: '从情报卡片一键加入' });
+      showToast(`已将 ${fullName} 加入长期盯盘！`);
+      loadMainContent();
+    }
+
+    async function openSettingsModal() {
+      cachedSettings = await api('/api/settings');
+      cachedWatch = await api('/api/watch');
+      document.getElementById('settingsModal').classList.add('open');
+      switchModalTab(currentModalTab);
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    function switchModalTab(tab) {
+      currentModalTab = tab;
+      document.getElementById('mTabNotify').className = tab === 'notify' ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+      document.getElementById('mTabWatch').className = tab === 'watch' ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+      document.getElementById('mTabToken').className = tab === 'token' ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+      renderModalBody();
+    }
+
+    function renderModalBody() {
+      const body = document.getElementById('modalBody');
+      const s = cachedSettings;
+
+      if (currentModalTab === 'notify') {
+        const wb = s.wecom_aibot_status || {};
+        const wbHint = wb.configured
+          ? (wb.authenticated
+            ? (wb.bound_group_chatid
+              ? `🟢 长连接已认证 (优先发群: ${esc(wb.bound_group_chatid)})`
+              : (wb.bound_chatid ? `🟢 长连接已认证 (私聊: ${esc(wb.bound_chatid)} · 拉进群里@我即切换发群)` : '🟡 长连接已认证，请在企微群里@机器人发一句消息完成绑定'))
+            : `🔴 长连接未就绪: ${esc(wb.last_error || '正在连接...')}`)
+          : '未配置';
+        body.innerHTML = `
+          <div style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);border-radius:12px;padding:12px 15px;margin-bottom:16px;font-size:0.83rem;color:#a7f3d0;">
+            <b>📱 企业微信 / 微信直推配置（已过滤七五折与三瓜两枣，仅推 ≥${s.min_alert_score ?? 75}分 硬核大羊毛）</b>：<br/>
+            ① <b>企业微信智能机器人（API长连接·免公网IP）</b>：当前状态 <b>${wbHint}</b><br/>
+            ② <b>企业微信群机器人 / PushPlus / Server酱 / WxPusher</b>：任填一组即可直推。
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label>企微智能机器人 BotID（API长连接模式）</label>
+              <input type="text" id="f_wecom_botid" value="${esc(s.wecom_aibot_id)}" placeholder="aib..." />
+            </div>
+            <div class="field">
+              <label>企微智能机器人 Secret (${s.has_wecom_aibot_secret ? '已保存 ' + esc(s.wecom_aibot_secret_masked) : '未配置'})</label>
+              <input type="password" id="f_wecom_secret" placeholder="留空表示保持已保存的 Secret 不变" />
+            </div>
+            <div class="field full">
+              <label>企业微信群机器人 Webhook（在群里加自定义机器人获取，选填）</label>
+              <input type="text" id="f_wecom" value="${esc(s.webhook_wecom_url)}" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." />
+            </div>
+            <div class="field">
+              <label>PushPlus Token（个人微信直推，需实名，选填）</label>
+              <input type="text" id="f_pushplus" value="${esc(s.webhook_pushplus_token)}" placeholder="粘贴 pushplus.plus 获取的 token" />
+            </div>
+            <div class="field">
+              <label>Server酱 SendKey（个人微信备选，选填）</label>
+              <input type="text" id="f_serverchan" value="${esc(s.webhook_serverchan_key)}" placeholder="SCT..." />
+            </div>
+            <div class="field">
+              <label>WxPusher AppToken（选填）</label>
+              <input type="text" id="f_wxp_token" value="${esc(s.webhook_wxpusher_app_token)}" placeholder="AT_..." />
+            </div>
+            <div class="field">
+              <label>WxPusher UID（选填，多个逗号隔开）</label>
+              <input type="text" id="f_wxp_uid" value="${esc(s.webhook_wxpusher_uid)}" placeholder="UID_..." />
+            </div>
+            <div class="field">
+              <label>硬核推送分门槛 (默认 75：仅白嫖/1折/爆火大焚决)</label>
+              <input type="number" id="f_min_score" min="40" max="95" value="${s.min_alert_score ?? 75}" />
+            </div>
+            <div class="field">
+              <label>自动监测周期 (分钟，无 Token 建议 ≥ 20)</label>
+              <input type="number" id="f_interval" min="5" max="1440" value="${s.scan_interval_minutes ?? 30}" />
+            </div>
+            <div class="field full" style="display:flex;flex-direction:row;gap:24px;flex-wrap:wrap;">
+              <label class="check-row"><input type="checkbox" id="f_digest" ${s.notify_periodic_digest !== false ? 'checked' : ''} /> 每轮巡检准点发一条简报（即便无新货也报平安）</label>
+              <label class="check-row"><input type="checkbox" id="f_outage" ${s.notify_on_outage ? 'checked' : ''} /> 发现失效/拉闸风控时发微信避坑预警</label>
+              <label class="check-row"><input type="checkbox" id="f_win_toast" ${s.notify_windows_toast ? 'checked' : ''} /> 同时开启 Windows 桌面弹窗</label>
+              <label class="check-row"><input type="checkbox" id="f_sound" ${s.notify_sound ? 'checked' : ''} /> 桌面提示音</label>
+            </div>
+          </div>
+          <details style="margin-top:14px;background:rgba(30,41,59,0.5);border-radius:10px;padding:10px 14px;border:1px solid var(--border);">
+            <summary style="cursor:pointer;font-size:0.84rem;font-weight:600;color:var(--text-dim);">其他推送渠道（iPhone Bark / Telegram / 飞书 / 钉钉 / Discord / 自定义 Webhook）</summary>
+            <div class="form-grid" style="margin-top:12px;">
+              <div class="field">
+                <label>Bark 推送地址 (iPhone 弹窗，选填)</label>
+                <input type="text" id="f_bark" value="${esc(s.webhook_bark_url)}" placeholder="https://api.day.app/你的Key" />
+              </div>
+              <div class="field">
+                <label>Telegram Bot Token (选填)</label>
+                <input type="text" id="f_tg_token" value="${esc(s.webhook_telegram_token)}" placeholder="123456:ABC-DEF..." />
+              </div>
+              <div class="field">
+                <label>Telegram Chat ID (选填)</label>
+                <input type="text" id="f_tg_chat" value="${esc(s.webhook_telegram_chat_id)}" placeholder="数字 ID" />
+              </div>
+              <div class="field">
+                <label>飞书机器人 Webhook (选填)</label>
+                <input type="text" id="f_feishu" value="${esc(s.webhook_feishu_url)}" placeholder="https://open.feishu.cn/..." />
+              </div>
+              <div class="field">
+                <label>钉钉机器人 Webhook (选填)</label>
+                <input type="text" id="f_dingtalk" value="${esc(s.webhook_dingtalk_url)}" placeholder="https://oapi.dingtalk.com/..." />
+              </div>
+              <div class="field">
+                <label>Discord Webhook (选填)</label>
+                <input type="text" id="f_discord" value="${esc(s.webhook_discord_url)}" placeholder="https://discord.com/api/webhooks/..." />
+              </div>
+              <div class="field full">
+                <label>自定义 JSON Webhook (选填)</label>
+                <input type="text" id="f_custom_wh" value="${esc(s.webhook_custom_url)}" placeholder="https://..." />
+              </div>
+            </div>
+          </details>
+          <div style="display:flex;justify-content:space-between;margin-top:18px;gap:10px;flex-wrap:wrap;">
+            <button class="btn" onclick="testNotification()">📲 保存并测试微信/桌面提醒</button>
+            <button class="btn btn-primary" onclick="saveNotifySettings()">💾 保存微信与门槛配置</button>
+          </div>
+        `;
+      } else if (currentModalTab === 'watch') {
+        body.innerHTML = `
+          <h3 style="font-size:0.95rem;margin-bottom:8px;">添加重点盯盘仓库（支持直接粘贴 GitHub URL）</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input type="text" id="w_repo_name" placeholder="如 crhywun/g1-acq 或完整网址" style="flex:2;min-width:200px;padding:8px 12px;border-radius:9px;border:1px solid var(--border);background:#1e293b;color:#fff;" />
+            <select id="w_repo_vendor" style="padding:8px 10px;border-radius:9px;border:1px solid var(--border);background:#1e293b;color:#fff;">
+              <option value="Gemini">Gemini / Google</option>
+              <option value="GPT">GPT / OpenAI</option>
+              <option value="Claude">Claude</option>
+              <option value="Multi">通用 / 多家</option>
+            </select>
+            <input type="text" id="w_repo_note" placeholder="备注说明" style="flex:1;min-width:140px;padding:8px 12px;border-radius:9px;border:1px solid var(--border);background:#1e293b;color:#fff;" />
+            <button class="btn btn-primary" onclick="addWatchRepo()">添加仓库</button>
+          </div>
+          <div class="watch-list">
+            ${(cachedWatch.repos || []).map(r => `
+              <div class="watch-row">
+                <div><b>${esc(r.full_name)}</b> <span class="vendor-tag v-${esc(r.vendor)}">${esc(r.vendor)}</span> <span style="color:var(--text-dim);margin-left:6px;">${esc(r.note)}</span></div>
+                <button class="btn btn-sm btn-danger" onclick="removeWatchRepo('${esc(r.full_name)}')">移除</button>
+              </div>
+            `).join('')}
+          </div>
+
+          <h3 style="font-size:0.95rem;margin:20px 0 8px;">追踪 GitHub 作者（新仓自动预警）</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input type="text" id="w_author_name" placeholder="GitHub 用户名，如 crhywun" style="flex:1;min-width:180px;padding:8px 12px;border-radius:9px;border:1px solid var(--border);background:#1e293b;color:#fff;" />
+            <input type="text" id="w_author_note" placeholder="备注" style="flex:1;min-width:160px;padding:8px 12px;border-radius:9px;border:1px solid var(--border);background:#1e293b;color:#fff;" />
+            <button class="btn btn-primary" onclick="addWatchAuthor()">追踪作者</button>
+          </div>
+          <div class="watch-list">
+            ${(cachedWatch.authors || []).map(a => `
+              <div class="watch-row">
+                <div><b>@${esc(a.username)}</b> <span style="color:var(--text-dim);margin-left:8px;">${esc(a.note)}</span></div>
+                <button class="btn btn-sm btn-danger" onclick="removeWatchAuthor('${esc(a.username)}')">移除</button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="form-grid">
+            <div class="field full">
+              <label>GitHub Personal Access Token (选填，只读公开权限即可；当前状态: ${s.has_github_token ? '已配置 ' + esc(s.github_token_masked) : '未配置，使用匿名 60次/时'})</label>
+              <input type="password" id="f_token" placeholder="填入 ghp_... 或 github_pat_... 后配额提升到 5000次/时" />
+              <div style="font-size:0.76rem;color:var(--text-muted);">提示：在 GitHub Settings → Developer settings → Fine-grained tokens 生成一个无需任何写权限的公开只读 Token 即可。</div>
+            </div>
+            <div class="field">
+              <label>自定义「大羊毛」加分热词（英文逗号分隔）</label>
+              <input type="text" id="f_pos_kw" value="${esc((s.custom_positive_keywords || []).join(', '))}" />
+            </div>
+            <div class="field">
+              <label>自定义「三瓜两枣」减分屏蔽词（英文逗号分隔）</label>
+              <input type="text" id="f_neg_kw" value="${esc((s.custom_negative_keywords || []).join(', '))}" />
+            </div>
+            <div class="field full">
+              <label>全网雷达检索策略开关</label>
+              <div class="watch-list">
+                ${(cachedWatch.queries || []).map(q => `
+                  <div class="watch-row">
+                    <div><b>${esc(q.name)}</b> <span style="color:var(--text-muted);font-size:0.78rem;">(${esc(q.query)})</span></div>
+                    <label class="check-row"><input type="checkbox" ${q.enabled ? 'checked' : ''} onchange="toggleQuery('${esc(q.id)}', this.checked)" /> 启用</label>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:18px;gap:10px;flex-wrap:wrap;">
+            <button class="btn" onclick="testToken()">🧪 检测 Token 与配额</button>
+            <button class="btn btn-primary" onclick="saveTokenSettings()">💾 保存 Token 与关键词</button>
+          </div>
+        `;
+      }
+    }
+
+    async function saveNotifySettings(silent = false) {
+      const payload = {
+        min_alert_score: Number(document.getElementById('f_min_score').value) || 75,
+        scan_interval_minutes: Number(document.getElementById('f_interval').value) || 30,
+        notify_windows_toast: document.getElementById('f_win_toast').checked,
+        notify_sound: document.getElementById('f_sound').checked,
+        notify_on_outage: document.getElementById('f_outage').checked,
+        notify_periodic_digest: document.getElementById('f_digest').checked,
+        webhook_telegram_token: document.getElementById('f_tg_token').value.trim(),
+        webhook_telegram_chat_id: document.getElementById('f_tg_chat').value.trim(),
+        webhook_bark_url: document.getElementById('f_bark').value.trim(),
+        webhook_pushplus_token: document.getElementById('f_pushplus').value.trim(),
+        webhook_serverchan_key: document.getElementById('f_serverchan').value.trim(),
+        webhook_wxpusher_app_token: document.getElementById('f_wxp_token').value.trim(),
+        webhook_wxpusher_uid: document.getElementById('f_wxp_uid').value.trim(),
+        webhook_feishu_url: document.getElementById('f_feishu').value.trim(),
+        webhook_dingtalk_url: document.getElementById('f_dingtalk').value.trim(),
+        webhook_wecom_url: document.getElementById('f_wecom').value.trim(),
+        wecom_aibot_id: document.getElementById('f_wecom_botid').value.trim(),
+        wecom_aibot_secret: document.getElementById('f_wecom_secret').value.trim(),
+        webhook_discord_url: document.getElementById('f_discord').value.trim(),
+        webhook_custom_url: document.getElementById('f_custom_wh').value.trim(),
+      };
+      const res = await api('/api/settings', 'POST', payload);
+      cachedSettings = res.settings;
+      if (!silent) showToast('微信直推与门槛设置已保存！');
+      loadDashboard();
+      loadMainContent();
+    }
+
+    async function saveTokenSettings() {
+      const splitCsv = (val) => val.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+      const payload = {
+        github_token: document.getElementById('f_token').value.trim(),
+        custom_positive_keywords: splitCsv(document.getElementById('f_pos_kw').value),
+        custom_negative_keywords: splitCsv(document.getElementById('f_neg_kw').value),
+      };
+      const res = await api('/api/settings', 'POST', payload);
+      cachedSettings = res.settings;
+      showToast('Token 与关键词规则已更新！');
+      loadDashboard();
+      renderModalBody();
+    }
+
+    async function testNotification() {
+      if (currentModalTab === 'notify') {
+        await saveNotifySettings(true);
+      }
+      showToast('正在保存配置并派发测试通知...');
+      const res = await api('/api/test-notify', 'POST', {});
+      const summary = Object.entries(res.channels || {}).map(([k, v]) => `${k}: ${v}`).join(' | ');
+      showToast(summary || '没有启用任何通知渠道');
+    }
+
+    async function testToken() {
+      const tok = document.getElementById('f_token').value.trim();
+      const res = await api('/api/test-token', 'POST', { token: tok });
+      if (res.ok) {
+        const core = res.rate_limit.core || {};
+        showToast(`连接成功！认证: ${res.rate_limit.authenticated ? '是' : '否'} | 配额: ${core.remaining}/${core.limit}`);
+      } else {
+        showToast('Token 检测失败: ' + res.error);
+      }
+    }
+
+    async function addWatchRepo() {
+      const full_name = document.getElementById('w_repo_name').value.trim();
+      const vendor = document.getElementById('w_repo_vendor').value;
+      const note = document.getElementById('w_repo_note').value.trim();
+      const res = await api('/api/watch/repo', 'POST', { action: 'add', full_name, vendor, note });
+      if (!res.ok) { showToast('错误: ' + res.error); return; }
+      cachedWatch.repos = res.repos;
+      renderModalBody();
+      showToast('已添加盯盘仓库！');
+    }
+
+    async function removeWatchRepo(full_name) {
+      const res = await api('/api/watch/repo', 'POST', { action: 'remove', full_name });
+      cachedWatch.repos = res.repos;
+      renderModalBody();
+    }
+
+    async function addWatchAuthor() {
+      const username = document.getElementById('w_author_name').value.trim();
+      const note = document.getElementById('w_author_note').value.trim();
+      const res = await api('/api/watch/author', 'POST', { action: 'add', username, note });
+      if (!res.ok) { showToast('错误: ' + res.error); return; }
+      cachedWatch.authors = res.authors;
+      renderModalBody();
+      showToast('已添加追踪作者！');
+    }
+
+    async function removeWatchAuthor(username) {
+      const res = await api('/api/watch/author', 'POST', { action: 'remove', username });
+      cachedWatch.authors = res.authors;
+      renderModalBody();
+    }
+
+    async function toggleQuery(id, enabled) {
+      const res = await api('/api/watch/query', 'POST', { id, enabled });
+      cachedWatch.queries = res.queries;
+    }
+
+    // 初始化加载 & 定时刷新状态
+    loadDashboard();
+    loadMainContent();
+    setInterval(loadDashboard, 5000);
+    setInterval(() => {
+      if (!document.getElementById('settingsModal').classList.contains('open')) {
+        loadMainContent();
+      }
+    }, 20000);
+  </script>
+</body>
+</html>
